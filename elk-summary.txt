@@ -1,0 +1,47 @@
+
+ELK (EFK) Stack Setup & Troubleshooting Guide — Kubernetes
+
+Cluster Environment
+-------------------
+master - Control Plane + Elasticsearch + Kibana
+worker - Workloads + Filebeat
+Networking: Flannel CNI
+Storage: EmptyDir/hostPath
+
+1. Fixing Cluster Readiness & DNS
+---------------------------------
+Commands:
+kubectl delete pod -n kube-system -l k8s-app=kube-dns
+kubectl delete -f flannel.yml && kubectl apply -f flannel.yml
+kubectl get nodes -o wide
+kubectl run apitest --image=busybox --restart=Never -- nslookup kubernetes.default
+
+2. Install Elasticsearch
+------------------------
+kubectl apply -f elasticsearch.yaml
+kubectl run es-test -n logging --image=curlimages/curl --restart=Never -- curl -XGET http://elasticsearch.logging.svc.cluster.local:9200
+
+3. Install Kibana
+-----------------
+kubectl apply -f kibana.yaml
+ssh -L 5601:localhost:32000 root@<master-ip>
+Access: http://localhost:5601
+
+4. Filebeat Setup
+-----------------
+kubectl apply -f filebeat-daemonset.yaml
+kubectl edit configmap filebeat-config -n kube-system
+output.elasticsearch:
+  hosts: ["http://elasticsearch.logging.svc.cluster.local:9200"]
+kubectl rollout restart daemonset filebeat -n kube-system
+
+5. Verify Logging
+-----------------
+kubectl run apitest --image=curlimages/curl --restart=Never -- curl http://elasticsearch.logging.svc.cluster.local:9200/_cat/indices?v
+
+Indexes Visible:
+filebeat-*
+
+Check Kibana:
+Kibana → Discover → index: filebeat-*
+
